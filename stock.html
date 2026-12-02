@@ -1,0 +1,25 @@
+﻿<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>行情观察台</title>
+<style>
+*{box-sizing:border-box}body{background:#10171c;color:#e5eef1;font:16px/1.6 "Microsoft YaHei",sans-serif;margin:auto;max-width:880px;padding:7vh 5vw}header{border-bottom:1px solid #38434a;padding-bottom:14px;color:#8ad5c3;letter-spacing:.15em}h1{font-size:clamp(32px,6vw,54px);margin-bottom:14px}form,article{background:#19242b;padding:clamp(18px,4vw,36px);border:1px solid #394850;border-radius:12px;margin:20px 0}label,small{display:block;color:#afc2ca}input,button{font:inherit;padding:10px 14px;border-radius:6px;margin:8px 0}input{width:min(62%,280px);background:#10181d;color:white;border:1px solid #627780}button{background:#8ad5c3;color:#10191b;border:0;cursor:pointer}strong{font: bold 40px monospace}article p{color:#b6cacf}
+</style><header>自然语言处理 · 课程实验</header><main><h1>行情观察台</h1><form><label for="code">股票代码</label><input id="code" value="600519" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric"> <button>查询行情</button><small>模拟样本　600519 贵州茅台 · 000001 平安银行 · 300750 宁德时代</small></form><article aria-live="polite" id="result"></article></main>
+<script>
+const form=document.querySelector('form'), result=document.querySelector('#result');
+let latest=0;
+async function query(){
+ const id=++latest;
+ result.textContent='正在查询…';
+ try{
+  const response=await fetch('/api/quote?code='+encodeURIComponent(document.querySelector('#code').value));
+  const q=await response.json();
+  if(id!==latest)return;
+  if(!response.ok)throw Error(q.error);
+  result.innerHTML='<small></small><h2></h2><strong></strong> 元<p></p>';
+  result.querySelector('small').textContent=q.source;
+  result.querySelector('h2').textContent=q.name+' · '+q.code;
+  result.querySelector('strong').textContent=q.price.toFixed(2);
+  const change=(q.price/q.previous-1)*100;
+  result.querySelector('p').textContent='昨收 '+q.previous.toFixed(2)+' 元　｜　涨跌幅 '+(change>0?'+':'')+change.toFixed(2)+'%';
+ }catch(e){if(id===latest)result.textContent='查询失败：'+e.message}
+}
+form.onsubmit=e=>{e.preventDefault();query()};query();
+</script></html>
