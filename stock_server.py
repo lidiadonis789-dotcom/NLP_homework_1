@@ -1,6 +1,7 @@
 """Course stock service. Start with python stock_server.py."""
 from pathlib import Path
 import re
+from announcements import search
 from urllib.parse import parse_qs, urlsplit
 from test_server import HOST, TestHandler, ThreadingHTTPServer
 
@@ -20,6 +21,17 @@ class StockHandler(TestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        elif url.path == "/api/announcements":
+            query = parse_qs(url.query).get("q", [""])[0].strip()
+            if not query or len(query) > 60 or (query.isdigit() and not re.fullmatch("[0-9]{6}", query)):
+                self._send_json(400, {"error": "请输入六位股票代码或 1–60 字的关键词"})
+                return
+            try:
+                payload = search(query)
+            except LookupError as error:
+                self._send_json(502, {"error": str(error)})
+            else:
+                self._send_json(200, payload)
         elif url.path == "/api/quote":
             code = parse_qs(url.query).get("code", [""])[0]
             if not re.fullmatch("[0-9]{6}", code):
