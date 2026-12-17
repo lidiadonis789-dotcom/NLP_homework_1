@@ -2,10 +2,20 @@
 from pathlib import Path
 import re
 from announcements import search
+from market import get_market, MarketError
 from urllib.parse import parse_qs, urlsplit
 from test_server import HOST, TestHandler, ThreadingHTTPServer
 
 PORT = 22959
+ASSETS = {
+    "/": ("stock.html", "text/html"),
+    "/index.html": ("stock.html", "text/html"),
+    "/dashboard.css": ("dashboard.css", "text/css"),
+    "/dashboard.js": ("dashboard.js", "application/javascript"),
+    "/charts.js": ("charts.js", "application/javascript"),
+    "/echarts.min.js": ("echarts.min.js", "application/javascript"),
+    "/announcements": ("disclosures.html", "text/html"),
+}
 
 QUOTES = {"600519": ("贵州茅台", 1510., 1500.), "000001": ("平安银行", 11.8, 12.),
           "300750": ("宁德时代", 250., 250.)}
@@ -14,13 +24,25 @@ QUOTES = {"600519": ("贵州茅台", 1510., 1500.), "000001": ("平安银行", 1
 class StockHandler(TestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
-        if url.path in ("/", "/index.html"):
-            body = Path(__file__).with_name("stock.html").read_bytes()
+        if url.path in ASSETS:
+            filename, mime = ASSETS[url.path]
+            body = Path(__file__).with_name(filename).read_bytes()
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Type", mime + "; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache")
             self.end_headers()
             self.wfile.write(body)
+        elif url.path == "/api/market":
+            args = parse_qs(url.query)
+            try:
+                payload = get_market(args.get("code", [""])[0], args.get("period", ["day"])[0])
+            except ValueError as error:
+                self._send_json(400, {"error": str(error)})
+            except MarketError as error:
+                self._send_json(502, {"error": str(error)})
+            else:
+                self._send_json(200, payload)
         elif url.path == "/api/announcements":
             query = parse_qs(url.query).get("q", [""])[0].strip()
             if not query or len(query) > 60 or (query.isdigit() and not re.fullmatch("[0-9]{6}", query)):

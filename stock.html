@@ -1,78 +1,83 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A 股公告观察台</title>
-<style>
-*{box-sizing:border-box}body{background:#10171c;color:#e5eef1;font:16px/1.6 "Microsoft YaHei",sans-serif;margin:auto;max-width:880px;padding:7vh 5vw}header{border-bottom:1px solid #38434a;padding-bottom:14px;color:#8ad5c3;letter-spacing:.15em}h1{font-size:clamp(32px,6vw,54px);margin-bottom:14px}form,article{background:#19242b;padding:clamp(18px,4vw,36px);border:1px solid #394850;border-radius:12px;margin:20px 0}label,small{display:block;color:#afc2ca}input,button{font:inherit;padding:10px 14px;border-radius:6px;margin:8px 0}input{width:min(62%,280px);background:#10181d;color:white;border:1px solid #627780}button{background:#8ad5c3;color:#10191b;border:0;cursor:pointer}strong{font: bold 40px monospace}article p{color:#b6cacf}
-body{max-width:1240px;padding-top:4vh}h1,h2,p{margin-top:0}input{width:min(100%,360px)}button:disabled{opacity:.6}.workspace:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:15px}.workspace article{padding:18px;margin:0}h3{margin:8px 0;font-size:16px}.meta{font-size:13px;color:#9eb6be}.tag{color:#98e3d1}.items{list-style:none;padding:0;margin:12px 0}.items li{border-top:1px solid #394850;padding:12px 0}.items button{background:#25383e;color:#c2ebe4;padding:4px 9px;font-size:12px}.items a{color:#9ce6d5}.raw{white-space:pre-wrap;overflow-wrap:anywhere;max-height:480px;overflow:auto;font:13px/1.5 Consolas,monospace;background:#10181d;padding:12px;border-radius:6px}.tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.tools select{font:inherit;background:#10181d;color:#e5eef1;padding:5px}details{margin:20px 0}summary{cursor:pointer;color:#aed8d0}@media(max-width:760px){.workspace{grid-template-columns:1fr}}
-</style><header>自然语言处理 · 课程实验</header><main><h1>A 股公告观察台</h1>
-<form id="disclosure"><label for="keyword">股票代码或公告关键词</label><input id="keyword" value="600519" maxlength="60" required> <button>抓取公告</button><small>来源：巨潮资讯网上市公司公告 · 最近 20 条匹配记录</small></form>
-<p id="status" role="status"></p>
-<div class="workspace" id="workspace" hidden>
-<article><h2>清洗后公告</h2><div class="tools"><label for="category">分类</label><select id="category"></select></div><ol class="items" id="items"></ol></article>
-<article><h2>原始数据</h2><p class="meta" id="raw-label"></p><pre class="raw" id="raw"></pre></article>
-</div>
-<details><summary>数据处理说明</summary><p>这里的信息是上市公司在巨潮资讯网披露的公告标题及可用摘要。清洗移除 HTML 高亮标签，统一全半角和空白，按公告 ID 或同股同日同标题去重。根据标题主题分类，便于区分定期披露、资本动作、治理和经营事项。提交查询会自动完成抓取、处理、SQLite 入库和展示。</p></details>
-<details><summary>阶段一 · 模拟行情</summary><form id="quote"><label for="code">股票代码</label><input id="code" value="600519" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric"> <button>查询行情</button><small>模拟样本　600519 贵州茅台 · 000001 平安银行 · 300750 宁德时代</small></form><article aria-live="polite" id="result"></article></details></main>
-<script>
-const form=document.querySelector('#quote'), result=document.querySelector('#result');
-let latest=0;
-async function query(){
- const id=++latest;
- result.textContent='正在查询…';
- try{
-  const response=await fetch('/api/quote?code='+encodeURIComponent(document.querySelector('#code').value));
-  const q=await response.json();
-  if(id!==latest)return;
-  if(!response.ok)throw Error(q.error);
-  result.innerHTML='<small></small><h2></h2><strong></strong> 元<p></p>';
-  result.querySelector('small').textContent=q.source;
-  result.querySelector('h2').textContent=q.name+' · '+q.code;
-  result.querySelector('strong').textContent=q.price.toFixed(2);
-  const change=(q.price/q.previous-1)*100;
-  result.querySelector('p').textContent='昨收 '+q.previous.toFixed(2)+' 元　｜　涨跌幅 '+(change>0?'+':'')+change.toFixed(2)+'%';
- }catch(e){if(id===latest)result.textContent='查询失败：'+e.message}
-}
-form.onsubmit=e=>{e.preventDefault();query()};
-
-const disclosure=document.querySelector('#disclosure'), status=document.querySelector('#status');
-const workspace=document.querySelector('#workspace'), list=document.querySelector('#items');
-const raw=document.querySelector('#raw'), rawLabel=document.querySelector('#raw-label');
-const category=document.querySelector('#category');
-let data;
-function showRaw(index){
- rawLabel.textContent=index===undefined?'上游未返回记录':'上游原始记录 #'+(index+1)+' · '+data.source;
- raw.textContent=index===undefined?'':JSON.stringify(data.raw[index],null,2);
-}
-function renderItems(){
- list.replaceChildren();
- const visible=data.items.filter(item=>!category.value||item.category===category.value);
- for(const item of visible){
-  const row=document.createElement('li');
-  const meta=document.createElement('span');meta.className='meta tag';
-  meta.textContent=[item.published,item.company,item.code,item.category].join(' · ');
-  const title=document.createElement('h3');title.textContent=item.title;
-  const link=document.createElement('a');link.href=item.url;link.target='_blank';link.rel='noopener';link.textContent='公告原文';
-  const inspect=document.createElement('button');inspect.type='button';inspect.textContent='查看原始记录';
-  inspect.onclick=()=>showRaw(item.raw_index);
-  row.append(meta,title);
-  if(item.excerpt){const excerpt=document.createElement('p');excerpt.textContent=item.excerpt;row.append(excerpt);}
-  row.append(link,'　',inspect);list.append(row);
- }
- if(!visible.length){const empty=document.createElement('li');empty.textContent='没有符合条件的公告。';list.append(empty);}
- showRaw(visible[0]?.raw_index ?? (data.raw.length?0:undefined));
-}
-category.onchange=renderItems;
-disclosure.onsubmit=async e=>{
- e.preventDefault();
- const button=disclosure.querySelector('button');
- button.disabled=true;workspace.hidden=true;status.textContent='正在获取真实披露公告…';
- try{
-  const response=await fetch('/api/announcements?q='+encodeURIComponent(document.querySelector('#keyword').value.trim()));
-  data=await response.json();
-  if(!response.ok)throw Error(data.error);
-  const mode={live:'实时抓取',cache:'近期缓存',stale:'来源暂不可用 · 历史缓存'}[data.mode];
-  status.textContent=mode+'｜'+data.query+'｜原始 '+data.raw.length+' 条 · 去重 '+data.duplicates+' 条 · 过滤 '+data.filtered+' 条 · 保留 '+data.items.length+' 条｜抓取时间 '+data.fetched_at.slice(0,19).replace('T',' ')+'（北京时间）';
-  category.replaceChildren(new Option('全部类别',''),...[...new Set(data.items.map(item=>item.category))].map(name=>new Option(name,name)));
-  renderItems();workspace.hidden=false;
- }catch(error){status.textContent=error.message;}
- finally{button.disabled=false;}
-};
-</script></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>潮汐行情 · A 股看板</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script defer src="/echarts.min.js"></script>
+  <script defer src="/charts.js"></script>
+  <script defer src="/dashboard.js"></script>
+</head>
+<body>
+<header>
+  <div class="top">
+    <a href="/" class="brand"><i aria-hidden="true"><b></b><b></b><b></b></i>潮汐行情</a>
+    <nav><a href="/" aria-current="page">行情看板</a><a href="/announcements">公告检索</a></nav>
+    <form id="search">
+      <label for="symbol" aria-label="股票代码"></label>
+      <input id="symbol" placeholder="输入 6 位股票代码" autocomplete="off" inputmode="numeric" maxlength="6" required aria-label="六位股票代码">
+      <button>查询</button>
+    </form>
+    <button class="help" id="help" aria-label="查看指标说明" title="指标说明">?</button>
+  </div>
+</header>
+<main>
+  <div id="notice" role="status" hidden></div>
+  <section class="panel quote">
+    <div class="identity">
+      <div><h1 id="company">加载行情…</h1><span id="exchange"></span></div>
+      <div class="number" id="headline"><strong id="price">—</strong><span id="delta"></span></div>
+    </div>
+    <dl id="stats"></dl>
+    <div class="quote-actions">
+      <button id="star" disabled>＋ 加入自选</button>
+      <button id="refresh" title="重新请求行情">↻ 刷新</button>
+    </div>
+  </section>
+  <div class="layout">
+    <section class="panel plot">
+      <div class="toolbar">
+        <div class="tabs" id="period" aria-label="行情周期">
+          <button data-value="minute">分时</button><button data-value="5m">5 分钟</button>
+          <button data-value="day" aria-pressed="true">日 K</button>
+        </div>
+        <div class="tools">
+          <label><input type="checkbox" id="spike" checked>放量标记</label>
+          <div id="overlay" class="toggle" aria-label="主图指标">
+            <button data-value="ma" aria-pressed="true">MA</button><button data-value="boll">BOLL</button>
+          </div>
+          <button id="export" disabled title="下载当前周期的全部行情和指标">↓ CSV</button>
+        </div>
+      </div>
+      <div id="readout" class="readout"></div>
+      <div id="plot" role="img" aria-label="联动价格、成交量和 MACD 图"></div>
+      <div class="under">
+        <div class="ranges" id="ranges"></div>
+        <span id="stamp"></span>
+      </div>
+    </section>
+    <aside>
+      <section class="panel watch">
+        <div class="heading"><h2>我的自选</h2><button id="edit">管理</button></div>
+        <div class="columns"><span>名称 / 代码</span><span>近 20 日</span><span>最新价 / 涨幅</span></div>
+        <div id="stocks"></div>
+      </section>
+      <section class="panel news">
+        <div class="heading"><h2>个股公告</h2><a id="more" href="/announcements">全部公告 ↗</a></div>
+        <div id="news"></div>
+      </section>
+    </aside>
+  </div>
+</main>
+<dialog id="guide">
+  <form method="dialog"><button aria-label="关闭">×</button></form>
+  <h2>行情与指标说明</h2>
+  <p>日 K 和 5 分钟 K 使用不复权价格，红涨绿跌。分时展示最近交易日的成交价和累计成交均价，按相邻分钟累计量之差绘制成交量。数据源可能延迟，时间均为北京时间。</p>
+  <p><b>MA</b>　最近 5、10、20 根收盘价的简单平均。分时以每分钟最新成交价计算。</p>
+  <p><b>BOLL</b>　20 根均线为中轨，上下轨分别加减两倍总体标准差。</p>
+  <p><b>MACD</b>　DIF 为 12 与 26 周期指数均线之差，DEA 为 DIF 的 9 周期指数均线，柱高为两者差值的两倍。</p>
+  <p><b>放量</b>　成交量达到前 5 根均量的两倍时，在成交量柱上方标记。鼠标滚轮缩放，拖动平移，双击图表重置。</p>
+</dialog>
+</body>
+</html>
