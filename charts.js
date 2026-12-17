@@ -125,6 +125,7 @@ const marketChart = (() => {
   chart.on('dblclick',()=>document.querySelector('#ranges button[data-count="'+count+'"]')?.click());
   let narrow = host.clientWidth < 620;
   new ResizeObserver(()=>{
+    if (!host.clientWidth) return;
     chart.resize();
     if(narrow !== (host.clientWidth < 620)){
       narrow = !narrow;

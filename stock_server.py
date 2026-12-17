@@ -14,7 +14,8 @@ ASSETS = {
     "/dashboard.js": ("dashboard.js", "application/javascript"),
     "/charts.js": ("charts.js", "application/javascript"),
     "/echarts.min.js": ("echarts.min.js", "application/javascript"),
-    "/announcements": ("disclosures.html", "text/html"),
+    "/announcements": ("stock.html", "text/html"),
+    "/disclosures.js": ("disclosures.js", "application/javascript"),
 }
 
 QUOTES = {"600519": ("贵州茅台", 1510., 1500.), "000001": ("平安银行", 11.8, 12.),

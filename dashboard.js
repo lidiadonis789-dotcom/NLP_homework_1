@@ -100,8 +100,8 @@ async function load(code, period='day') {
     if (result.mode==='stale') notify('行情源连接失败，显示上次保存的数据。请留意图表日期。');
     else notify('');
     if (byId('symbol').value.trim()===code) byId('symbol').value='';
-    document.title=result.name+' '+code+' · 潮汐行情';
-    history.replaceState(null,'','/?code='+code+'&period='+period);
+    syncMarketLinks();
+    history.replaceState(null, '', marketURL(code, period));
   } catch(error) {
     if(request===requestNumber) notify(code+' · '+error.message+(current?'。下方保留上次成功查询的行情。':''));
   } finally {
@@ -187,13 +187,16 @@ async function loadNews(code) {
   byId('more').href='/announcements?q='+code;
   container.innerHTML='<p>正在读取巨潮资讯…</p>';
   try {
-    const response=await getJSON('/api/announcements?q='+code);
+    const response=await fetchDisclosures(code);
     if(token!==latestNews) return;
     container.replaceChildren();
     for(const row of response.items.slice(0,3)) {
       const a=document.createElement('a'), meta=document.createElement('small');
       meta.textContent=row.published+'　'+row.category+(response.mode==='stale'?' · 缓存':'');
-      a.href=row.url;a.target='_blank';a.rel='noopener';a.append(meta,row.title);container.append(a);
+      a.href = disclosureURL(code, row.id);
+      a.title = '查看公告详情与原文';
+      a.append(meta,row.title);
+      container.append(a);
     }
     if(!response.items.length) container.innerHTML='<p>暂未查询到公告。</p>';
   } catch {
@@ -203,11 +206,16 @@ async function loadNews(code) {
 byId('search').onsubmit=event=>{
   event.preventDefault();
   const code=byId('symbol').value.trim();
-  if(!/^\d{6}$/.test(code)) return notify('请输入六位数字股票代码。');
+  if (inDisclosures) {
+    if (code) navigate(disclosureURL(code));
+    else byId('symbol').focus();
+    return;
+  }
+  if(!isCode(code)) return notify('请输入六位数字股票代码。');
   load(code,current?.period||'day');
 };
 byId('period').querySelectorAll('button').forEach(b=>{
-  b.onclick=()=>load(current?.code||initial,b.dataset.value);
+  b.onclick=()=>load(current?.code||activeCode,b.dataset.value);
 });
 byId('overlay').querySelectorAll('button').forEach(b=>{
   b.onclick=()=>{
@@ -223,9 +231,9 @@ byId('edit').onclick=()=>{
   byId('edit').textContent=editing?'完成':'管理';
   renderList();
 };
-byId('help').onclick=()=>byId('guide').showModal();
+byId('help').onclick=()=>byId(inDisclosures?'disclosureGuide':'guide').showModal();
 byId('refresh').onclick=()=>{
-  const code=current?.code||initial;
+  const code=current?.code||activeCode;
   load(code,current?.period||'day');
   loadNews(code);
   watchlist.filter(c=>c!==code||current?.period!=='day').forEach(getWatch);
@@ -238,9 +246,81 @@ byId('export').onclick=()=>{
   link.download=current.code+'-'+current.period+'-'+lastOf(current).time.slice(0,10)+'.csv';
   link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
-const params=new URLSearchParams(location.search);
-const initial=/^\d{6}$/.test(params.get('code'))?params.get('code'):'600519';
-const firstPeriod=['minute','5m'].includes(params.get('period'))?params.get('period'):'day';
-renderList();
-load(initial,firstPeriod);
-watchlist.filter(code=>code!==initial||firstPeriod!=='day').forEach(getWatch);
+
+const isCode = text => /^\d{6}$/.test(text);
+const disclosureURL = (query, id) => '/announcements?' + new URLSearchParams(id ? {q:query, id} : {q:query});
+const marketURL = (code, period=current?.period || 'day') =>
+  '/?' + new URLSearchParams({code,period});
+let inDisclosures = false;
+let activeCode = '600519';
+let watching = false;
+const disclosures = initDisclosures();
+
+function syncMarketLinks() {
+  activeCode = current.code;
+  document.title = current.name + ' ' + activeCode + ' · 潮汐行情';
+  byId('marketTab').href = marketURL(activeCode);
+  byId('more').href = byId('disclosureTab').href = disclosureURL(activeCode);
+}
+
+function showRoute() {
+  const params = new URLSearchParams(location.search);
+  inDisclosures = location.pathname === '/announcements';
+  byId('marketView').hidden = inDisclosures;
+  byId('disclosureView').hidden = !inDisclosures;
+  byId(inDisclosures?'marketTab':'disclosureTab').removeAttribute('aria-current');
+  byId(inDisclosures?'disclosureTab':'marketTab').setAttribute('aria-current','page');
+  const input = byId('symbol');
+  input.maxLength = inDisclosures ? 60 : 6;
+  input.inputMode = inDisclosures ? 'text' : 'numeric';
+  input.placeholder = inDisclosures ? '股票代码或公告关键词' : '输入 6 位股票代码';
+  input.setAttribute('aria-label', input.placeholder);
+  byId('help').title = inDisclosures ? '公告检索与数据处理' : '行情与指标说明';
+  byId('help').setAttribute('aria-label', byId('help').title);
+  if (inDisclosures) {
+    // Invalidate a slow quote before it can change the current address or input.
+    ++requestNumber;
+    byId('refresh').disabled = false;
+    notify('');
+    const query = params.get('q')?.trim() || activeCode;
+    input.value = query;
+    document.title = query + ' · 公告检索 · 潮汐行情';
+    byId('marketTab').href = marketURL(isCode(query) ? query : activeCode);
+    byId('disclosureTab').href = disclosureURL(query);
+    disclosures.search(query, params.get('id'));
+    return;
+  }
+  input.value = '';
+  const code = isCode(params.get('code')) ? params.get('code') : activeCode;
+  const period = ['minute','5m'].includes(params.get('period')) ? params.get('period') : 'day';
+  byId('more').href = byId('disclosureTab').href = disclosureURL(code);
+  if (current?.code === code && current.period === period) {
+    syncMarketLinks();
+    if (current.mode === 'stale') notify('行情源连接失败，显示上次保存的数据。请留意图表日期。');
+  } else {
+    if (!current) activeCode = code;
+    document.title = '潮汐行情 · A 股看板';
+    load(code, period);
+  }
+  if (!watching) {
+    watching = true;
+    renderList();
+    watchlist.filter(c=>c!==code || period!=='day').forEach(getWatch);
+  }
+}
+
+function navigate(path) {
+  const next = new URL(path, location.href);
+  if (next.href !== location.href) history.pushState(null, '', next);
+  showRoute();
+  window.scrollTo(0,0);
+}
+document.addEventListener('click', event => {
+  const link = event.target.closest('a[href]');
+  if (!link || link.target || link.origin !== location.origin || link.hasAttribute('download')) return;
+  if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  navigate(link.href);
+});
+window.addEventListener('popstate', showRoute);
+showRoute();

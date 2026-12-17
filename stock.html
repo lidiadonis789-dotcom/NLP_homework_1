@@ -4,16 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>潮汐行情 · A 股看板</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath stroke='%2383bbff' stroke-width='5' d='M7 7L3 25'/%3E%3Cpath stroke='%234c91ff' stroke-width='5' d='M19 2L13 30'/%3E%3Cpath stroke='%2389e0dc' stroke-width='5' d='M28 5L23 27'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/dashboard.css">
   <script defer src="/echarts.min.js"></script>
   <script defer src="/charts.js"></script>
+  <script defer src="/disclosures.js"></script>
   <script defer src="/dashboard.js"></script>
 </head>
 <body>
 <header>
   <div class="top">
     <a href="/" class="brand"><i aria-hidden="true"><b></b><b></b><b></b></i>潮汐行情</a>
-    <nav><a href="/" aria-current="page">行情看板</a><a href="/announcements">公告检索</a></nav>
+    <nav aria-label="主导航">
+      <a id="marketTab" href="/" aria-current="page">行情看板</a>
+      <a id="disclosureTab" href="/announcements">公告检索</a>
+    </nav>
     <form id="search">
       <label for="symbol" aria-label="股票代码"></label>
       <input id="symbol" placeholder="输入 6 位股票代码" autocomplete="off" inputmode="numeric" maxlength="6" required aria-label="六位股票代码">
@@ -23,53 +28,121 @@
   </div>
 </header>
 <main>
-  <div id="notice" role="status" hidden></div>
-  <section class="panel quote">
-    <div class="identity">
-      <div><h1 id="company">加载行情…</h1><span id="exchange"></span></div>
-      <div class="number" id="headline"><strong id="price">—</strong><span id="delta"></span></div>
-    </div>
-    <dl id="stats"></dl>
-    <div class="quote-actions">
-      <button id="star" disabled>＋ 加入自选</button>
-      <button id="refresh" title="重新请求行情">↻ 刷新</button>
-    </div>
-  </section>
-  <div class="layout">
-    <section class="panel plot">
-      <div class="toolbar">
-        <div class="tabs" id="period" aria-label="行情周期">
-          <button data-value="minute">分时</button><button data-value="5m">5 分钟</button>
-          <button data-value="day" aria-pressed="true">日 K</button>
-        </div>
-        <div class="tools">
-          <label><input type="checkbox" id="spike" checked>放量标记</label>
-          <div id="overlay" class="toggle" aria-label="主图指标">
-            <button data-value="ma" aria-pressed="true">MA</button><button data-value="boll">BOLL</button>
-          </div>
-          <button id="export" disabled title="下载当前周期的全部行情和指标">↓ CSV</button>
-        </div>
+  <div id="marketView">
+    <div id="notice" role="status" hidden></div>
+    <section class="panel quote">
+      <div class="identity">
+        <div><h1 id="company">加载行情…</h1><span id="exchange"></span></div>
+        <div class="number" id="headline"><strong id="price">—</strong><span id="delta"></span></div>
       </div>
-      <div id="readout" class="readout"></div>
-      <div id="plot" role="img" aria-label="联动价格、成交量和 MACD 图"></div>
-      <div class="under">
-        <div class="ranges" id="ranges"></div>
-        <span id="stamp"></span>
+      <dl id="stats"></dl>
+      <div class="quote-actions">
+        <button id="star" disabled>＋ 加入自选</button>
+        <button id="refresh" title="重新请求行情">↻ 刷新</button>
       </div>
     </section>
-    <aside>
-      <section class="panel watch">
-        <div class="heading"><h2>我的自选</h2><button id="edit">管理</button></div>
-        <div class="columns"><span>名称 / 代码</span><span>近 20 日</span><span>最新价 / 涨幅</span></div>
-        <div id="stocks"></div>
+    <div class="layout">
+      <section class="panel plot">
+        <div class="toolbar">
+          <div class="tabs" id="period" aria-label="行情周期">
+            <button data-value="minute">分时</button><button data-value="5m">5 分钟</button>
+            <button data-value="day" aria-pressed="true">日 K</button>
+          </div>
+          <div class="tools">
+            <label><input type="checkbox" id="spike" checked>放量标记</label>
+            <div id="overlay" class="toggle" aria-label="主图指标">
+              <button data-value="ma" aria-pressed="true">MA</button><button data-value="boll">BOLL</button>
+            </div>
+            <button id="export" disabled title="下载当前周期的全部行情和指标">↓ CSV</button>
+          </div>
+        </div>
+        <div id="readout" class="readout"></div>
+        <div id="plot" role="img" aria-label="联动价格、成交量和 MACD 图"></div>
+        <div class="under">
+          <div class="ranges" id="ranges"></div>
+          <span id="stamp"></span>
+        </div>
       </section>
-      <section class="panel news">
-        <div class="heading"><h2>个股公告</h2><a id="more" href="/announcements">全部公告 ↗</a></div>
-        <div id="news"></div>
+      <aside>
+        <section class="panel watch">
+          <div class="heading"><h2>我的自选</h2><button id="edit">管理</button></div>
+          <div class="columns"><span>名称 / 代码</span><span>近 20 日</span><span>最新价 / 涨幅</span></div>
+          <div id="stocks"></div>
+        </section>
+        <section class="panel news">
+          <div class="heading"><h2>个股公告</h2><a id="more" href="/announcements">全部公告 →</a></div>
+          <div id="news"></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+  <div id="disclosureView" hidden>
+    <section class="panel quote disclosure-summary">
+      <div class="identity">
+        <div><h1 id="subject">公告检索</h1><span id="subjectCode"></span></div>
+        <p id="disclosureStamp"></p>
+      </div>
+      <dl>
+        <div><dt>原始公告</dt><dd id="totalRaw">—</dd></div>
+        <div><dt>重复去除</dt><dd id="duplicates">—</dd></div>
+        <div><dt>无效过滤</dt><dd id="filtered">—</dd></div>
+        <div><dt>清洗后</dt><dd id="retained">—</dd></div>
+      </dl>
+      <div class="quote-actions">
+        <button id="how">处理说明</button>
+        <button id="refreshDisclosures">↻ 刷新</button>
+      </div>
+    </section>
+    <p id="disclosureStatus" role="status" hidden></p>
+    <div class="disclosure-layout" id="workspace" hidden>
+      <section class="panel results">
+        <div class="heading">
+          <h2>清洗后公告 <span id="matchCount"></span></h2>
+          <select id="category" aria-label="按公告类别筛选"></select>
+        </div>
+        <div id="items" aria-label="公告列表"></div>
       </section>
-    </aside>
+      <section class="panel inspector" id="inspector">
+        <div class="heading">
+          <h2>公告详情</h2>
+          <div class="article-links">
+            <a id="viewMarket" href="/">查看行情 →</a>
+            <a id="original" target="_blank" rel="noopener noreferrer">原文 PDF ↗</a>
+          </div>
+        </div>
+        <article>
+          <p class="article-meta" id="articleMeta"></p>
+          <h3 id="articleTitle"></h3>
+          <p id="excerpt"></p>
+        </article>
+        <div class="heading raw-heading">
+          <h2>原始数据 <span id="rawIndex"></span></h2>
+          <span>巨潮资讯网 · JSON</span>
+        </div>
+        <pre id="raw" tabindex="0" aria-label="所选公告的原始记录"></pre>
+      </section>
+    </div>
   </div>
 </main>
+<dialog id="disclosureGuide">
+  <form method="dialog"><button aria-label="关闭">×</button></form>
+  <h2>公告检索与数据处理</h2>
+  <p>在顶部输入六位股票代码或关键词，查询巨潮资讯网最近匹配的最多 20 条上市公司公告。选择任一条即可核对原始数据、阅读原文或查看对应个股的行情。</p>
+  <p><b>清洗与去重</b>　解析 HTML 标签和实体，规范全半角与空白。过滤缺少必要字段的记录，按公告 ID 或同股、同日、同标题去重。</p>
+  <p><b>分类与存储</b>　按标题关键词匹配主题，便于筛选财报、分红和公司治理等事件。原始及清洗结果自动写入 SQLite，五分钟内复用缓存。时间为北京时间。</p>
+  <details class="sample">
+    <summary>阶段一 · 模拟行情</summary>
+    <form id="quote">
+      <select id="code" aria-label="选择模拟样本">
+        <option value="600519">600519 贵州茅台</option>
+        <option value="000001">000001 平安银行</option>
+        <option value="300750">300750 宁德时代</option>
+      </select>
+      <button>查询模拟数据</button>
+    </form>
+    <p id="result" role="status"></p>
+  </details>
+</dialog>
 <dialog id="guide">
   <form method="dialog"><button aria-label="关闭">×</button></form>
   <h2>行情与指标说明</h2>

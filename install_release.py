@@ -14,7 +14,7 @@ from urllib.request import build_opener, ProxyHandler
 ROOT = Path.home() / "course-stock"
 STAGE = Path(__file__).resolve().parent
 PORT = 22959
-FILES = ["stock_server.py", "stock.html", "disclosures.html", "announcements.py", "market.py",
+FILES = ["stock_server.py", "stock.html", "disclosures.js", "announcements.py", "market.py",
          "test_server.py", "dashboard.css", "dashboard.js", "charts.js", "echarts.min.js",
          "echarts-LICENSE.txt", "echarts-NOTICE.txt"]
 client = build_opener(ProxyHandler({}))
@@ -53,6 +53,10 @@ def verify(child):
             time.sleep(.25)
     else:
         raise RuntimeError("Health check timed out")
+    for path in ("/", "/announcements", "/disclosures.js"):
+        with client.open(f"http://127.0.0.1:{PORT}{path}", timeout=3) as r:
+            if r.read() != (ROOT / ("disclosures.js" if path.endswith(".js") else "stock.html")).read_bytes():
+                raise RuntimeError("Missing dashboard asset: " + path)
     for period in ("day", "minute", "5m"):
         with client.open(f"http://127.0.0.1:{PORT}/api/market?code=600519&period={period}", timeout=30) as r:
             data = json.load(r)
